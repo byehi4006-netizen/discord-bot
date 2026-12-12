@@ -13,9 +13,11 @@ intents.members = True
 client = discord.Client(intents=intents)
 app = Flask(__name__)
 
+
 @app.route("/")
 def home():
     return "OK", 200
+
 
 @app.route("/call")
 def get_call_members():
@@ -36,7 +38,30 @@ def get_call_members():
 
     return jsonify({"count": len(names), "members": names})
 
+
+@app.route("/debug")
+def debug_info():
+    ch = client.get_channel(VOICE_CHANNEL_ID)
+    guild = getattr(ch, "guild", None)
+    vc_states = []
+    if guild:
+        for uid, st in guild.voice_states.items():
+            if st.channel_id == VOICE_CHANNEL_ID:
+                vc_states.append(uid)
+
+    return jsonify({
+        "ready": client.is_ready(),
+        "channel_id": VOICE_CHANNEL_ID,
+        "channel_found": ch is not None,
+        "type": str(type(ch)),
+        "channel_name": getattr(ch, "name", None),
+        "channel_members_len": len(getattr(ch, "members", [])),
+        "voice_state_user_ids": vc_states
+    })
+
+
 def run_bot():
     client.run(BOT_TOKEN)
+
 
 threading.Thread(target=run_bot, daemon=True).start()
