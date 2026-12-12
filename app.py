@@ -19,27 +19,37 @@ vc_members = {}
 
 def sync_channel_members():
     vc_members.clear()
+    print(f"[SYNC] Looking for VOICE_CHANNEL_ID={VOICE_CHANNEL_ID} across {len(client.guilds)} guild(s)", flush=True)
     for guild in client.guilds:
         for vc in list(guild.voice_channels) + list(guild.stage_channels):
             if vc.id == VOICE_CHANNEL_ID:
                 for member in vc.members:
                     if not member.bot:
                         vc_members[member.id] = member.display_name
+    print(f"[SYNC] Initial vc_members={vc_members}", flush=True)
 
 
 @client.event
 async def on_ready():
+    print(f"[READY] Logged in as {client.user}", flush=True)
     sync_channel_members()
 
 
 @client.event
 async def on_voice_state_update(member, before, after):
+    before_id = before.channel.id if before.channel else None
+    after_id = after.channel.id if after.channel else None
+    print(f"[VOICE] member={member.display_name} ({member.id}) bot={member.bot} before={before_id} after={after_id}", flush=True)
+
     if member.bot:
         return
-    if after.channel and after.channel.id == VOICE_CHANNEL_ID:
+
+    if after_id == VOICE_CHANNEL_ID:
         vc_members[member.id] = member.display_name
-    elif before.channel and before.channel.id == VOICE_CHANNEL_ID:
+    elif before_id == VOICE_CHANNEL_ID and after_id != VOICE_CHANNEL_ID:
         vc_members.pop(member.id, None)
+
+    print(f"[VOICE] Updated vc_members={vc_members}", flush=True)
 
 
 @app.route("/")
@@ -50,7 +60,9 @@ def home():
 @app.route("/call")
 def call_status():
     names = list(vc_members.values())
-    return jsonify({"count": len(names), "members": names})
+    payload = {"count": len(names), "members": names}
+    print(f"[CALL] Returning {payload}", flush=True)
+    return jsonify(payload)
 
 
 def start_discord():
