@@ -20,10 +20,21 @@ def home():
 @app.route("/call")
 def get_call_members():
     channel = client.get_channel(VOICE_CHANNEL_ID)
-    if channel and isinstance(channel, discord.VoiceChannel):
-        names = [member.display_name for member in channel.members]
-        return jsonify({"count": len(names), "members": names})
-    return jsonify({"count": 0, "members": []})
+    if not channel:
+        return jsonify({"count": 0, "members": [], "error": "channel_not_found"})
+
+    guild = getattr(channel, "guild", None)
+    names = []
+    if guild:
+        for member_id, state in guild.voice_states.items():
+            if state.channel_id == VOICE_CHANNEL_ID:
+                member = guild.get_member(member_id)
+                names.append(member.display_name if member else str(member_id))
+
+    if not names and hasattr(channel, "members"):
+        names = [m.display_name for m in channel.members]
+
+    return jsonify({"count": len(names), "members": names})
 
 def run_bot():
     client.run(BOT_TOKEN)
