@@ -16,6 +16,7 @@ app = Flask(__name__)
 
 state_lock = threading.Lock()
 vc_members = {}
+_bot_started = False
 
 
 def read_live_channel_members():
@@ -35,9 +36,8 @@ def sync_channel_members():
         vc_members.clear()
         vc_members.update(live)
         snap = dict(vc_members)
-        dict_id = id(vc_members)
     print(
-        f"[SYNC] pid={os.getpid()} dict_id={dict_id} ch={VOICE_CHANNEL_ID} guilds={len(client.guilds)} vc_members={snap}",
+        f"[SYNC] pid={os.getpid()} ch={VOICE_CHANNEL_ID} guilds={len(client.guilds)} vc_members={snap}",
         flush=True,
     )
 
@@ -65,9 +65,8 @@ async def on_voice_state_update(member, before, after):
         elif before_id == VOICE_CHANNEL_ID and after_id != VOICE_CHANNEL_ID:
             vc_members.pop(member.id, None)
         snap = dict(vc_members)
-        dict_id = id(vc_members)
 
-    print(f"[VOICE] pid={os.getpid()} dict_id={dict_id} Updated vc_members={snap}", flush=True)
+    print(f"[VOICE] pid={os.getpid()} Updated vc_members={snap}", flush=True)
 
 
 @app.route("/")
@@ -79,24 +78,28 @@ def home():
 def call_status():
     with state_lock:
         raw_len = len(vc_members)
-        dict_id = id(vc_members)
         names = list(vc_members.values())
 
-    if not names:
+    if not names and client.is_ready():
         live = read_live_channel_members()
         if live:
-            names = list(live.values())
+            with state_lock:
+                vc_members.clear()
+                vc_members.update(live)
+                names = list(vc_members.values())
 
     payload = {"count": len(names), "members": names}
-    print(
-        f"[CALL] pid={os.getpid()} dict_id={dict_id} raw_vc_members_len={raw_len} Returning {payload}",
-        flush=True,
-    )
+    print(f"[CALL] pid={os.getpid()} raw_vc_members_len={raw_len} Returning {payload}", flush=True)
     return jsonify(payload)
 
 
-def start_discord():
+def _run_bot_loop():
     client.run(BOT_TOKEN)
 
 
-threading.Thread(target=start_discord, daemon=True).start()
+def start_discord():
+    global _bot_started
+    if _bot_started:
+        return
+    _bot_started = True
+    threading.Thread(target=_run_bot_loop, daemon=True).start()
