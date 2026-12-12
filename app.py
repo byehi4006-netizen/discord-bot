@@ -34,13 +34,17 @@ def sync_channel_members():
     with state_lock:
         vc_members.clear()
         vc_members.update(live)
-    print(f"[SYNC] Looking for VOICE_CHANNEL_ID={VOICE_CHANNEL_ID} across {len(client.guilds)} guild(s)", flush=True)
-    print(f"[SYNC] Initial vc_members={vc_members}", flush=True)
+        snap = dict(vc_members)
+        dict_id = id(vc_members)
+    print(
+        f"[SYNC] pid={os.getpid()} dict_id={dict_id} ch={VOICE_CHANNEL_ID} guilds={len(client.guilds)} vc_members={snap}",
+        flush=True,
+    )
 
 
 @client.event
 async def on_ready():
-    print(f"[READY] Logged in as {client.user}", flush=True)
+    print(f"[READY] pid={os.getpid()} Logged in as {client.user}", flush=True)
     sync_channel_members()
 
 
@@ -49,7 +53,7 @@ async def on_voice_state_update(member, before, after):
     before_id = before.channel.id if before.channel else None
     after_id = after.channel.id if after.channel else None
     print(
-        f"[VOICE] member={member.display_name} ({member.id}) bot={member.bot} before={before_id} after={after_id}",
+        f"[VOICE] pid={os.getpid()} member={member.display_name} ({member.id}) bot={member.bot} before={before_id} after={after_id}",
         flush=True,
     )
     if member.bot:
@@ -60,9 +64,10 @@ async def on_voice_state_update(member, before, after):
             vc_members[member.id] = member.display_name
         elif before_id == VOICE_CHANNEL_ID and after_id != VOICE_CHANNEL_ID:
             vc_members.pop(member.id, None)
-        snapshot = dict(vc_members)
+        snap = dict(vc_members)
+        dict_id = id(vc_members)
 
-    print(f"[VOICE] Updated vc_members={snapshot}", flush=True)
+    print(f"[VOICE] pid={os.getpid()} dict_id={dict_id} Updated vc_members={snap}", flush=True)
 
 
 @app.route("/")
@@ -73,19 +78,20 @@ def home():
 @app.route("/call")
 def call_status():
     with state_lock:
-        names = list(vc_members.values())
         raw_len = len(vc_members)
+        dict_id = id(vc_members)
+        names = list(vc_members.values())
 
-    if not names and client.is_ready():
+    if not names:
         live = read_live_channel_members()
         if live:
-            with state_lock:
-                vc_members.clear()
-                vc_members.update(live)
-                names = list(vc_members.values())
+            names = list(live.values())
 
     payload = {"count": len(names), "members": names}
-    print(f"[CALL] raw_vc_members_len={raw_len} Returning {payload}", flush=True)
+    print(
+        f"[CALL] pid={os.getpid()} dict_id={dict_id} raw_vc_members_len={raw_len} Returning {payload}",
+        flush=True,
+    )
     return jsonify(payload)
 
 
