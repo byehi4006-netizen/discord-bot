@@ -17,15 +17,19 @@ app = Flask(__name__)
 vc_members = {}
 
 
-@client.event
-async def on_ready():
+def sync_channel_members():
     vc_members.clear()
     for guild in client.guilds:
-        for member_id, state in guild.voice_states.items():
-            if state.channel_id == VOICE_CHANNEL_ID:
-                member = guild.get_member(member_id)
-                if member and not member.bot:
-                    vc_members[member_id] = member.display_name
+        for vc in list(guild.voice_channels) + list(guild.stage_channels):
+            if vc.id == VOICE_CHANNEL_ID:
+                for member in vc.members:
+                    if not member.bot:
+                        vc_members[member.id] = member.display_name
+
+
+@client.event
+async def on_ready():
+    sync_channel_members()
 
 
 @client.event
